@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Весела Коледа</title>
+  <script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #161829;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    #canvas-container {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100vw;
+      height: 100vh;
+      padding: 12px;
+    }
+    #mycanvas canvas {
+      max-width: 100%;
+      max-height: 92vh;
+      width: auto !important;
+      height: auto !important;
+      border-radius: 6px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container">
+    <div id="mycanvas"></div>
+  </div>
+
+  <script type="text/python" id="card-code">
+import math
+import random
+import turtle
+
+W, H = 700, 700
+FPS = 30
+FRAME_DELAY_MS = round(1000 / FPS)
+
+screen = turtle.Screen()
+screen.setup(width=W, height=H)
+screen.bgcolor("#efe1c6")
+screen.tracer(0, 0)
+
+random.seed(1989)
+
+_rgb_cache = {}
+def hex_to_rgb(c):
+    if c in _rgb_cache:
+        return _rgb_cache[c]
+    s = c.lstrip("#")
+    res = (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+    _rgb_cache[c] = res
+    return res
+
+def mix(c1, c2, t):
+    t = max(0.0, min(1.0, t))
+    a, b = hex_to_rgb(c1), hex_to_rgb(c2)
+    r = [int(a[i] + (b[i] - a[i]) * t) for i in range(3)]
+    return "#%02x%02x%02x" % tuple(r)
+
+SKY_TOP = "#1c1e34"
+SKY_BOT = "#734652"
+PAD = 26
+
+def sky_color(y):
+    return mix(SKY_TOP, SKY_BOT, (H / 2 - y) / H)
+
+def make_turtle():
+    t = turtle.Turtle()
+    t.hideturtle()
+    t.speed(0)
+    t.penup()
+    return t
+
+def polygon(t, pts, color):
+    t.color(color)
+    t.goto(*pts[0])
+    t.begin_fill()
+    for p in pts[1:]:
+        t.goto(*p)
+    t.end_fill()
+
+def rect(t, x, y, w, h, color):
+    polygon(t, [
+        (x, y),
+        (x + w, y),
+        (x + w, y + h),
+        (x, y + h)
+    ], color)
+
+def crescent_points(cx, cy, r1, r2, dx, dy, steps=45):
+    d = math.hypot(dx, dy)
+    a = (r1 * r1 - r2 * r2 + d * d) / (2 * d)
+    h = math.sqrt(max(0.0, r1 * r1 - a * a))
+
+    base_angle = math.atan2(dy, dx)
+    span1 = math.atan2(h, a)
+    span2 = math.atan2(h, a - d)
+
+    pts = []
+    a1_start = base_angle + span1
+    a1_end = base_angle + 2 * math.pi - span1
+    for i in range(steps + 1):
+        ang = a1_start + (a1_end - a1_start) * (i / steps)
+        pts.append((cx + r1 * math.cos(ang), cy + r1 * math.sin(ang)))
+
+    a2_start = base_angle + 2 * math.pi - span2
+    a2_end = base_angle + span2
+    for i in range(steps + 1):
+        ang = a2_start + (a2_end - a2_start) * (i / steps)
+        pts.append((cx + dx + r2 * math.cos(ang), cy + dy + r2 * math.sin(ang)))
+
+    return pts
+
+def draw_mini_pine(t, cx, base_y, scale, color):
+    for tier in range(3):
+        top = base_y + (34 - tier * 9) * scale
+        bot = base_y + (16 - tier * 8) * scale
+        hw = (7 + tier * 4.5) * scale
+        polygon(t, [(cx, top), (cx + hw, bot), (cx - hw, bot)], color)
+
+bg = make_turtle()
+
+bands = 70
+bh = H / bands
+for i in range(bands):
+    y0 = H / 2 - i * bh
+    rect(bg, -W / 2, y0 - bh - 1, W, bh + 2, sky_color(y0 - bh / 2))
+
+mx, my = -245, 245
+for radius, strength in [(115, 0.08), (84, 0.16), (58, 0.26)]:
+    bg.goto(mx, my)
+    bg.color(mix(sky_color(my), "#f6dfb0", strength))
+    bg.dot(radius)
+
+polygon(bg, crescent_points(mx, my, 26, 23, 11, 5), "#f8e6be")
+
+def hill_y(x):
+    return -205 + 22 * math.sin(x / 70 + 1.2) + 10 * math.sin(x / 31)
+
+back = [(-W / 2, -H / 2)]
+for x in range(-W // 2, W // 2 + 1, 14):
+    back.append((x, hill_y(x)))
+back.append((W / 2, -H / 2))
+polygon(bg, back, "#9495a8")
+
+distant_trees = [
+    (-298, 0.9), (-276, 1.15), (-165, 0.75),
+    (175, 0.85), (205, 1.25), (275, 1.1), (300, 0.8)
+]
+for tx, sc in distant_trees:
+    draw_mini_pine(bg, tx, hill_y(tx) - 4, sc, "#76798f")
+
+hx = -246
+hy = min(hill_y(hx), hill_y(hx + 44)) - 4
+
+rect(bg, hx, hy, 44, 28, "#4d3026")
+polygon(bg, [
+    (hx - 6, hy + 28),
+    (hx + 22, hy + 48),
+    (hx + 50, hy + 28)
+], "#662d2b")
+
+bg.color("#f2e6cf")
+bg.pensize(3)
+bg.goto(hx - 6, hy + 28)
+bg.pendown()
+bg.goto(hx + 22, hy + 48)
+bg.goto(hx + 50, hy + 28)
+bg.penup()
+bg.pensize(1)
+
+rect(bg, hx + 31, hy + 36, 7, 16, "#3e261e")
+
+for wx in (hx + 13, hx + 31):
+    bg.goto(wx, hy + 14)
+    bg.color(mix("#4d3026", "#ffbe55", 0.35))
+    bg.dot(18)
+
+rect(bg, hx + 8, hy + 9, 10, 10, "#ffbe55")
+rect(bg, hx + 26, hy + 9, 10, 10, "#ffbe55")
+
+fence_y = hy - 2
+bg.color("#5c3a28")
+bg.pensize(2)
+bg.goto(hx - 34, fence_y + 7)
+bg.pendown()
+bg.goto(hx - 4, fence_y + 7)
+bg.penup()
+for fx in (hx - 32, hx - 22, hx - 12):
+    rect(bg, fx, fence_y, 3, 12, "#5c3a28")
+bg.pensize(1)
+
+lx, ly = hx + 55, hy - 1
+rect(bg, lx, ly, 2, 18, "#2b1d16")
+bg.goto(lx + 1, ly + 19)
+bg.color(mix("#9495a8", "#ffc864", 0.42))
+bg.dot(22)
+bg.color("#ffbe55")
+bg.dot(6)
+
+drift = [(hx - 36, hy - 4)]
+for i in range(18):
+    dx_p = hx - 36 + i * (100 / 17)
+    dy_p = hy + 2.5 * math.sin((i / 17) * math.pi)
+    drift.append((dx_p, dy_p))
+drift.append((hx + 64, hy - 4))
+polygon(bg, drift, "#a3a4b5")
+
+rect(bg, -16, -245, 32, 85, "#4a2e1c")
+rect(bg, -16, -245, 9, 85, "#5e3b24")
+
+TIERS = 5
+for k in range(TIERS):
+    top = 200 - k * 66
+    bottom = top - 108
+    hw = 48 + k * 30
+    waves = 4 + k
+    steps = waves * 12
+
+    wave_pts = []
+    for j in range(steps + 1):
+        frac = j / steps
+        x = hw - frac * (2 * hw)
+        y = bottom - 6 * abs(math.sin(frac * waves * math.pi))
+        wave_pts.append((x, y))
+
+    pts = [(0, top)] + wave_pts
+    shade = mix("#23523b", "#133022", k / (TIERS - 1))
+    polygon(bg, pts, shade)
+
+    left_waves = [p for p in wave_pts if p[0] <= 0]
+    polygon(bg, [(0, top), (0, bottom - 6)] + left_waves,
+            mix(shade, "#387354", 0.35))
+
+    snow_band = wave_pts + [(x, y + 4.5) for x, y in reversed(wave_pts)]
+    polygon(bg, snow_band, "#efe5d1")
+
+def front_y(x):
+    return -245 + 12 * math.sin(x / 90) + 5 * math.sin(x / 23)
+
+front = [(-W / 2, -H / 2)]
+for x in range(-W // 2, W // 2 + 1, 14):
+    front.append((x, front_y(x)))
+front.append((W / 2, -H / 2))
+polygon(bg, front, "#ebe0ca")
+
+sx_m = 215
+sy_m = front_y(sx_m) - 2
+
+bg.goto(sx_m, sy_m - 2)
+bg.color("#d4c7af")
+bg.dot(44)
+
+bg.goto(sx_m, sy_m + 14)
+bg.color("#f6efe0")
+bg.dot(44)
+bg.goto(sx_m, sy_m + 40)
+bg.dot(32)
+bg.goto(sx_m, sy_m + 60)
+bg.dot(22)
+
+bg.color("#593620")
+bg.pensize(2)
+bg.goto(sx_m - 14, sy_m + 42)
+bg.pendown()
+bg.goto(sx_m - 30, sy_m + 52)
+bg.goto(sx_m - 35, sy_m + 58)
+bg.penup()
+bg.goto(sx_m - 30, sy_m + 52)
+bg.pendown()
+bg.goto(sx_m - 36, sy_m + 49)
+bg.penup()
+
+bg.goto(sx_m + 14, sy_m + 42)
+bg.pendown()
+bg.goto(sx_m + 30, sy_m + 50)
+bg.goto(sx_m + 35, sy_m + 56)
+bg.penup()
+bg.pensize(1)
+
+rect(bg, sx_m - 11, sy_m + 48, 22, 5, "#a33232")
+rect(bg, sx_m + 4, sy_m + 35, 5, 14, "#a33232")
+
+bg.color("#2b1d16")
+for by in (sy_m + 38, sy_m + 29, sy_m + 20):
+    bg.goto(sx_m, by)
+    bg.dot(3.5)
+bg.goto(sx_m - 4, sy_m + 63)
+bg.dot(3)
+bg.goto(sx_m + 4, sy_m + 63)
+bg.dot(3)
+
+polygon(bg, [
+    (sx_m, sy_m + 60),
+    (sx_m + 11, sy_m + 58),
+    (sx_m, sy_m + 57)
+], "#d96b43")
+
+rect(bg, sx_m - 13, sy_m + 69, 26, 3, "#2b1d16")
+rect(bg, sx_m - 8, sy_m + 72, 16, 13, "#2b1d16")
+rect(bg, sx_m - 8, sy_m + 72, 16, 3, "#a33232")
+
+gifts = [
+    (-120, -280, 46, 36, "#96302e", "#d99b43"),
+    (-70, -285, 34, 28, "#3a5c63", "#f5e6ba"),
+    (82, -283, 50, 40, "#3d6342", "#d99b43"),
+    (40, -287, 30, 24, "#d99b43", "#96302e")
+]
+
+for gx, gy, gw, gh, col, rib in gifts:
+    rect(bg, gx, gy, gw, gh, col)
+    rect(bg, gx + gw / 2 - 3, gy, 6, gh, rib)
+    rect(bg, gx, gy + gh / 2 - 3, gw, 6, rib)
+    cx_g, top_g = gx + gw / 2, gy + gh
+    polygon(bg, [(cx_g, top_g), (cx_g - 9, top_g + 7), (cx_g - 7, top_g)], rib)
+    polygon(bg, [(cx_g, top_g), (cx_g + 9, top_g + 7), (cx_g + 7, top_g)], rib)
+    bg.goto(cx_g, top_g + 2)
+    bg.color(rib)
+    bg.dot(6)
+
+def draw_vintage_frame(t):
+    frame_col = "#efe1c6"
+    gold_col = "#ab8046"
+
+    rect(t, -W / 2, H / 2 - PAD, W, PAD, frame_col)
+    rect(t, -W / 2, -H / 2, W, PAD, frame_col)
+    rect(t, -W / 2, -H / 2, PAD, H, frame_col)
+    rect(t, W / 2 - PAD, -H / 2, PAD, H, frame_col)
+
+    t.color(gold_col)
+    t.pensize(2)
+    t.goto(-W / 2 + PAD, H / 2 - PAD)
+    t.pendown()
+    for px, py in [
+        (W / 2 - PAD, H / 2 - PAD),
+        (W / 2 - PAD, -H / 2 + PAD),
+        (-W / 2 + PAD, -H / 2 + PAD),
+        (-W / 2 + PAD, H / 2 - PAD)
+    ]:
+        t.goto(px, py)
+    t.penup()
+
+    inset = PAD + 5
+    t.pensize(1)
+    t.goto(-W / 2 + inset, H / 2 - inset)
+    t.pendown()
+    for px, py in [
+        (W / 2 - inset, H / 2 - inset),
+        (W / 2 - inset, -H / 2 + inset),
+        (-W / 2 + inset, -H / 2 + inset),
+        (-W / 2 + inset, H / 2 - inset)
+    ]:
+        t.goto(px, py)
+    t.penup()
+
+    for cx_c in (-W / 2 + inset, W / 2 - inset):
+        for cy_c in (-H / 2 + inset, H / 2 - inset):
+            t.goto(cx_c, cy_c)
+            t.dot(5, gold_col)
+
+draw_vintage_frame(bg)
+screen.update()
+
+pen = make_turtle()
+
+BULBS = ["#f4a24c", "#c93b36", "#f2c15a", "#f7ebc3", "#de7452"]
+TREE_DARK = "#173b29"
+TOP_Y = 185
+BOT_Y = -165
+
+def cone_r(y):
+    return (202 - y) / 375 * 168 * 0.88
+
+items = []
+ball_colors = ["#a63232", "#d99b43", "#e3d6be", "#a63232", "#4d6d96", "#d99b43"]
+
+NUM_BALLS = 26
+GOLDEN_ANGLE = 2.39996323
+
+for i in range(NUM_BALLS):
+    t = 1.0 - (i + 0.5) / NUM_BALLS
+    y = TOP_Y - 18 - t * (TOP_Y - BOT_Y - 16)
+    start_th = i * GOLDEN_ANGLE
+    items.append({
+        "y": y,
+        "r": cone_r(y) * 0.94,
+        "th": start_th,
+        "color": ball_colors[i % len(ball_colors)],
+        "size": 14,
+        "kind": "ball",
+        "ph": 0,
+        "appear_frame": 15 + i * 4
+    })
+
+STAR_START_FRAME = 125
+BULBS_START_FRAME = 150
+
+for strand in range(2):
+    n = 52
+    for i in range(n):
+        t = i / n
+        y = TOP_Y - 10 - t * (TOP_Y - BOT_Y - 8)
+        theta = t * 6.0 * math.pi * 2 + strand * math.pi
+        delay = int((1.0 - t) * 70)
+        items.append({
+            "y": y,
+            "r": cone_r(y) * 0.99,
+            "th": theta,
+            "color": BULBS[(i + strand * 2) % len(BULBS)],
+            "size": 6.5,
+            "kind": "bulb",
+            "ph": random.uniform(0, 6.28),
+            "appear_frame": BULBS_START_FRAME + delay
+        })
+
+TEXT_START_FRAME = 230
+
+stars = [
+    (x, y, ph, sz, sky_color(y), sparkle)
+    for x, y, ph, sz, sparkle in [
+        (
+            random.randint(-312, 312),
+            random.randint(-120, 310),
+            random.uniform(0, 6.28),
+            random.uniform(1.6, 3.2),
+            random.random() < 0.22
+        )
+        for _ in range(95)
+    ]
+]
+
+snow = [
+    [
+        random.uniform(-325, 325),
+        random.uniform(-325, 325),
+        random.uniform(0.4, 1.2),
+        random.uniform(1.5, 3.6),
+        random.uniform(0, 6.28)
+    ]
+    for _ in range(85)
+]
+
+smoke = [
+    [
+        hx + 34,
+        hy + 54 + i * 14,
+        random.uniform(0, 6.28),
+        4 + i * 1.5
+    ]
+    for i in range(7)
+]
+
+frame = 0
+angle = 0.0
+
+def star_points(cx, cy, ro, ri):
+    pts = []
+    for i in range(10):
+        a = math.pi / 2 + i * math.pi / 5
+        r = ro if i % 2 == 0 else ri
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+def draw_sleigh(t, sx, sy, bob):
+    y = sy + bob
+    col = "#181326"
+
+    polygon(t, [
+        (sx - 24, y),
+        (sx + 6, y),
+        (sx + 10, y + 10),
+        (sx - 18, y + 10),
+        (sx - 24, y + 15)
+    ], col)
+
+    t.color("#b88b4a")
+    t.pensize(1.5)
+    t.goto(sx - 26, y - 3)
+    t.pendown()
+    t.goto(sx + 10, y - 3)
+    t.goto(sx + 14, y + 1)
+    t.penup()
+
+    t.goto(sx - 8, y + 13)
+    t.color("#96302e")
+    t.dot(10)
+    t.goto(sx - 6, y + 19)
+    t.color("#f5e6ba")
+    t.dot(6)
+    polygon(t, [(sx - 10, y + 21), (sx - 2, y + 21), (sx - 12, y + 26)], "#96302e")
+
+    t.color("#b88b4a")
+    t.pensize(1)
+    t.goto(sx + 8, y + 8)
+    t.pendown()
+    t.goto(sx + 58, y + 9)
+    t.penup()
+
+    for idx, rx in enumerate((sx + 34, sx + 56)):
+        ry = y + 4 + math.sin(bob * 0.7 + idx) * 2
+        rect(t, rx - 7, ry, 14, 6, col)
+        rect(t, rx + 4, ry + 5, 4, 6, col)
+        t.goto(rx + 8, ry + 11)
+        t.color(col)
+        t.dot(6)
+
+        t.pensize(1)
+        t.goto(rx + 6, ry + 14)
+        t.pendown()
+        t.goto(rx + 4, ry + 19)
+        t.penup()
+
+        t.goto(rx - 5, ry)
+        t.pendown()
+        t.goto(rx - 8, ry - 5)
+        t.penup()
+        t.goto(rx + 5, ry)
+        t.pendown()
+        t.goto(rx + 8, ry - 5)
+        t.penup()
+
+        if idx == 1:
+            t.goto(rx + 11, ry + 11)
+            t.color("#e0483e")
+            t.dot(3.5)
+
+def tick():
+    global frame, angle
+    pen.clear()
+
+    for sx, sy, ph, sz, base_col, sparkle in stars:
+        if abs(sx) < (205 - sy) * 0.44 and -170 < sy < 205:
+            continue
+        b = 0.5 + 0.5 * math.sin(frame * 0.04 + ph)
+        col = mix(base_col, "#f7e5be", 0.35 + 0.65 * b)
+        pen.goto(sx, sy)
+        pen.dot(sz * (0.6 + 0.5 * b), col)
+        if sparkle and b > 0.65:
+            ray = (sz * 2.4) * b
+            pen.color(col)
+            pen.goto(sx - ray, sy)
+            pen.pendown()
+            pen.goto(sx + ray, sy)
+            pen.penup()
+            pen.goto(sx, sy - ray)
+            pen.pendown()
+            pen.goto(sx, sy + ray)
+            pen.penup()
+
+    shooting_phase = frame % (FPS * 18)
+    if shooting_phase < 38:
+        progress = shooting_phase / 38
+        sx = 315 - progress * 230
+        sy = 275 - progress * 125
+
+        for seg in range(3):
+            t0 = seg / 3
+            t1 = (seg + 1) / 3
+            x0 = sx + 48 * t0
+            y0 = sy + 26 * t0
+            x1 = sx + 48 * t1
+            y1 = sy + 26 * t1
+            pen.color(mix(sky_color(y0), "#f7e8bd", 0.85 * (1 - t0)))
+            pen.pensize(3 - seg)
+            pen.goto(x0, y0)
+            pen.pendown()
+            pen.goto(x1, y1)
+            pen.penup()
+        pen.pensize(1)
+
+        pen.goto(sx, sy)
+        pen.dot(14, mix(sky_color(sy), "#eb9c5c", 0.35))
+        pen.dot(8, "#f7df9c")
+        pen.dot(4, "#fff8e7")
+
+    if frame > TEXT_START_FRAME + 30:
+        sleigh_cycle = (frame - TEXT_START_FRAME - 30) % (FPS * 24)
+        if sleigh_cycle < 220:
+            p_s = sleigh_cycle / 220
+            sleigh_x = -380 + p_s * 760
+            sleigh_y = 145 + math.sin(p_s * math.pi) * 35
+            draw_sleigh(pen, sleigh_x, sleigh_y, math.sin(frame * 0.15) * 3)
+
+    for p in smoke:
+        p[1] += 0.32
+        wx = p[0] + math.sin(frame * 0.03 + p[2]) * 6 + (p[1] - (hy + 54)) * 0.12
+        if p[1] > hy + 150:
+            p[1] = hy + 54
+        fade = 1 - (p[1] - (hy + 54)) / 96
+        pen.goto(wx, p[1])
+        pen.dot(p[3], mix(sky_color(p[1]), "#dfd5c3", 0.35 * max(0, fade)))
+
+    if frame >= STAR_START_FRAME:
+        star_age = frame - STAR_START_FRAME
+        star_pop = min(1.0, star_age / 15.0)
+        pulse = 0.5 + 0.5 * math.sin(frame * 0.05)
+
+        pen.goto(0, 209)
+        for radius, strength in [(130, 0.10), (95, 0.18), (64, 0.28)]:
+            pen.color(mix(sky_color(209), "#eb9c5c", strength * star_pop))
+            pen.dot(radius * star_pop)
+
+        polygon(pen, [(0, 200), (26, 141), (-26, 141)], "#23523b")
+        polygon(pen, [(0, 200), (-26, 141), (-6.5, 141)], mix("#23523b", "#387354", 0.35))
+
+        polygon(
+            pen,
+            star_points(0, 209, (28 + 2 * pulse) * star_pop, (11 + pulse) * star_pop),
+            "#eb9c5c"
+        )
+        polygon(
+            pen,
+            star_points(0, 209, (15 + pulse) * star_pop, 6 * star_pop),
+            "#f7e6ad"
+        )
+
+    visible = []
+    for it in items:
+        if frame < it["appear_frame"]:
+            continue
+        th = it["th"] + angle
+        x = it["r"] * math.cos(th)
+        z = it["r"] * math.sin(th)
+        if z < 8:
+            priority = 1 if it["kind"] == "ball" else 0
+            visible.append((priority, -z, x, it))
+
+    visible.sort(key=lambda v: (v[0], v[1]))
+
+    for _, neg_z, x, it in visible:
+        z = -neg_z
+        age = frame - it["appear_frame"]
+        if age < 10:
+            pop = math.sin((age / 10) * (math.pi * 0.65)) * 1.25
+        else:
+            pop = 1.0
+
+        scale = (420 / (420 + z)) * pop
+        px = x * (420 / (420 + z))
+        py = it["y"]
+        s = max(1, it["size"] * scale)
+
+        if it["kind"] == "bulb":
+            b = 0.55 + 0.45 * math.sin(frame * 0.06 + it["ph"])
+            col = mix(it["color"], TREE_DARK, 1 - b)
+            pen.goto(px, py)
+            pen.dot(s * 1.65, mix(it["color"], TREE_DARK, 0.72))
+            pen.dot(s, col)
+            pen.dot(s * 0.38, mix(col, "#f7ebd2", 0.8))
+        else:
+            pen.goto(px, py)
+            pen.dot(s, it["color"])
+            pen.goto(px - s * 0.2, py + s * 0.2)
+            pen.dot(max(1, s * 0.32), "#f5e6c8")
+            pen.goto(px + s * 0.25, py - s * 0.2)
+            pen.dot(max(1, s * 0.14), "#fff7e6")
+            pen.goto(px, py + s * 0.55)
+            pen.dot(max(1, 3 * pop), "#d99b43")
+
+    limit = W / 2 - PAD - 6
+    for f in snow:
+        f[1] -= f[2]
+        f[0] += math.sin(frame * 0.02 + f[4]) * 0.55 + 0.06
+        if f[1] < -limit:
+            f[1] = limit
+            f[0] = random.uniform(-limit, limit)
+        if f[0] > limit:
+            f[0] = -limit
+        elif f[0] < -limit:
+            f[0] = limit
+        pen.goto(f[0], f[1])
+        pen.dot(f[3], "#f2e8d5")
+
+    if frame >= TEXT_START_FRAME:
+        t_age = frame - TEXT_START_FRAME
+        main_text = "Весела Коледа"
+        sub_text = "~ и щастлива Нова година ~"
+
+        chars_main = min(len(main_text), t_age // 2)
+        shown_main = main_text[:chars_main]
+
+        pen.goto(2, 282)
+        pen.color("#2b1d16")
+        pen.write(shown_main, align="center", font=("Georgia", 25, "italic bold"))
+
+        pen.goto(0, 284)
+        pen.color("#f0cb84")
+        pen.write(shown_main, align="center", font=("Georgia", 25, "italic bold"))
+
+        if t_age > len(main_text) * 2 + 8:
+            sub_age = t_age - (len(main_text) * 2 + 8)
+            chars_sub = min(len(sub_text), sub_age // 2)
+            pen.goto(0, 260)
+            pen.color("#e3cca6")
+            pen.write(sub_text[:chars_sub], align="center", font=("Georgia", 12, "italic"))
+
+    draw_vintage_frame(pen)
+
+    screen.update()
+    frame += 1
+
+    if frame >= BULBS_START_FRAME:
+        angle += 0.013
+
+    screen.ontimer(tick, FRAME_DELAY_MS)
+
+tick()
+  </script>
+
+  <script>
+    function builtinRead(x) {
+      if (Sk.builtinFiles === undefined || Sk.builtinFiles["files"][x] === undefined) {
+        throw "File not found: '" + x + "'";
+      }
+      return Sk.builtinFiles["files"][x];
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const code = document.getElementById("card-code").textContent;
+      Sk.configure({
+        output: () => {},
+        read: builtinRead,
+        __future__: Sk.python3
+      });
+      (Sk.TurtleGraphics || (Sk.TurtleGraphics = {})).target = "mycanvas";
+      Sk.misceval.asyncToPromise(() =>
+        Sk.importMainWithBody("<stdin>", false, code, true)
+      ).catch((err) => console.error(err));
+    });
+  </script>
+</body>
+</html>
